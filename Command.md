@@ -1,5 +1,3 @@
-# Command
-
 /es compile - load all script
 
 /es clear - unload all script
