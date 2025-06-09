@@ -1,0 +1,68 @@
+# Lifecycle
+
+```kotlin
+enable {
+    Bukkit.broadcastMessage("load") 
+}
+
+disable {
+    Bukkit.broadcastMessage("unload")
+}
+```
+# Event
+
+```kotlin
+event<PlayerJoinEvent> { event ->
+    Bukkit.broadcastMessage("${event.player.name} join")
+}
+
+event<PlayerQuitEvent> { event ->
+    Bukkit.broadcastMessage("${event.player.name} quit")
+}
+```
+
+# Command
+
+```kotlin
+command("test-command") {
+    permission = "test.command"
+    executor = { sender, label, args ->
+        Bukkit.broadcastMessage("command: ${sender.name}")
+    }
+}
+```
+
+# Function
+
+```kotlin
+
+// /es call script function
+
+fun main() { 
+    Bukkit.broadcastMessage("Hello world!")
+}
+
+fun test() {
+    Bukkit.broadcastMessage("test world!")
+}
+
+fun abc() {
+    Bukkit.broadcastMessage("abc world!")
+}
+```
+
+# Extension
+
+*.kt | *.kts
+
+# Ignore Script
+
+-\*/*.kt | -\*.kt
+
+# Link
+
+[Script](https://github.com/VectorTransformation/EternalScript/blob/master/src/main/kotlin/eternalScript/definition/Script.kt)
+
+[Paper](https://jd.papermc.io/paper/1.21.5/)
+
+[Kotlin](https://kotlinlang.org/docs/kotlin-tour-hello-world.html)
