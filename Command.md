@@ -1,13 +1,15 @@
+# Command
+
 /es compile - load all script
 
 /es clear - unload all script
 
 /es config - reload config
 
-/es call - call function
+/es call script function - call function
 
-/es load - load script
+/es load script - load script
 
-/es unload - unload script
+/es unload script - unload script
 
 /es list - list loaded script
