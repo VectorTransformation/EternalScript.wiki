@@ -59,6 +59,10 @@ fun abc() {
 
 -\*/*.kt | -\*.kt
 
+# Sync Load Script
+
+!\*/*.kt | !\*.kt
+
 # Link
 
 [Script](https://github.com/VectorTransformation/EternalScript/blob/master/src/main/kotlin/eternalScript/definition/Script.kt)
