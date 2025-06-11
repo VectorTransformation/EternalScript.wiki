@@ -51,6 +51,26 @@ fun abc() {
 }
 ```
 
+# Import Script
+
+```kotlin
+// -util.kt
+
+import org.bukkit.*
+
+fun test() {
+    Bukkit.broadcastMessage("a")
+}
+
+// other.kt
+
+@file:Import("/-util.kt")
+
+enable {
+    test()
+}
+```
+
 # Extension
 
 *.kt | *.kts
