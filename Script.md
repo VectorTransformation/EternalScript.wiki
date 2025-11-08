@@ -30,7 +30,7 @@ command("test-command") {
     )
     permission = "test.command"
     tabCompleter = { sender, alias, args ->
-	listOf(
+        listOf(
             "1", "2", "3"
         )
     }
