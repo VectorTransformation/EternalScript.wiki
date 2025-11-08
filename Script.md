@@ -29,6 +29,9 @@ command("test-command") {
         "a", "b", "c"
     )
     permission = "test.command"
+    tabCompleter = { sender, alias, args ->
+		
+    }
     executor = { sender, label, args ->
         Bukkit.broadcastMessage("command: ${sender.name}")
     }
