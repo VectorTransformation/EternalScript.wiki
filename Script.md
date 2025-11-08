@@ -25,6 +25,9 @@ event<PlayerQuitEvent> { event ->
 
 ```kotlin
 command("test-command") {
+    aliases = listOf(
+        "a", "b", "c"
+    )
     permission = "test.command"
     executor = { sender, label, args ->
         Bukkit.broadcastMessage("command: ${sender.name}")
