@@ -85,8 +85,8 @@ enable {
 
 # Link
 
-[Script](https://github.com/VectorTransformation/EternalScript/blob/master/src/main/kotlin/eternalScript/definition/Script.kt)
+[Script](https://github.com/VectorTransformation/EternalScript/blob/master/src/main/kotlin/eternalScript/core/script/Script.kt)
 
-[Paper](https://jd.papermc.io/paper/1.21.5/)
+[Paper](https://jd.papermc.io/paper/1.21.10/)
 
 [Kotlin](https://kotlinlang.org/docs/kotlin-tour-hello-world.html)
