@@ -64,8 +64,6 @@ fun abc() {
 ```kotlin
 // -util.kt
 
-import org.bukkit.*
-
 fun test() {
     Bukkit.broadcastMessage("a")
 }
@@ -95,6 +93,6 @@ enable {
 
 [Script](https://github.com/VectorTransformation/EternalScript/blob/master/src/main/kotlin/eternalScript/core/script/Script.kt)
 
-[Paper](https://jd.papermc.io/paper/1.21.10/)
+[Paper](https://jd.papermc.io/paper/1.21.11/)
 
 [Kotlin](https://kotlinlang.org/docs/kotlin-tour-hello-world.html)
