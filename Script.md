@@ -1,41 +1,58 @@
 # Lifecycle
 
 ```kotlin
+/**
+ *
+ * lifecycle
+ *
+ */
+
 enable {
-    Bukkit.broadcastMessage("load") 
+    Bukkit.broadcastMessage("enable: script")
 }
 
 disable {
-    Bukkit.broadcastMessage("unload")
+    Bukkit.broadcastMessage("disable: script")
 }
 ```
 # Event
 
 ```kotlin
-event<PlayerJoinEvent> { event ->
-    Bukkit.broadcastMessage("${event.player.name} join")
+/**
+ *
+ * event
+ *
+ */
+
+register<PlayerJoinEvent> { event ->
+    val name = event.player.name
+    Bukkit.broadcastMessage("join: $name")
 }
 
-event<PlayerQuitEvent> { event ->
-    Bukkit.broadcastMessage("${event.player.name} quit")
+register<PlayerQuitEvent> { event ->
+    val name = event.player.name
+    Bukkit.broadcastMessage("quit: $name")
 }
 ```
 
 # Command
 
 ```kotlin
-command("test-command") {
-    aliases = listOf(
-        "a", "b", "c"
-    )
-    permission = "test.command"
-    tabCompleter = { sender, alias, args ->
-        listOf(
-            "1", "2", "3"
-        )
+/**
+ *
+ * command
+ *
+ */
+
+register("test-command") {
+    aliases("t1", "t2")
+    permission(null)
+    tabCompleter { _, _, _ ->
+        emptyList()
     }
-    executor = { sender, label, args ->
-        Bukkit.broadcastMessage("command: ${sender.name}")
+    executor { sender, _, _ ->
+        val name = sender.name
+        Bukkit.broadcastMessage("sender: $name")
     }
 }
 ```
@@ -43,19 +60,18 @@ command("test-command") {
 # Function
 
 ```kotlin
+/**
+ *
+ * function /es call <script> <function>
+ *
+ */
 
-// /es call script function
-
-fun main() { 
-    Bukkit.broadcastMessage("Hello world!")
+fun f1() {
+    Bukkit.broadcastMessage("call: f1")
 }
 
-fun test() {
-    Bukkit.broadcastMessage("test world!")
-}
-
-fun abc() {
-    Bukkit.broadcastMessage("abc world!")
+fun f2() {
+    Bukkit.broadcastMessage("call: f2")
 }
 ```
 
