@@ -1,114 +1,108 @@
-# Lifecycle
+# Script API
+
+[English](Script) | [한국어](Script-ko)
+
+## Entry function
+
+Each Kotlin source file can have at most one lifecycle-registration entry:
 
 ```kotlin
-/**
- *
- * lifecycle
- *
- */
+package my.server
 
-enable {
-    Bukkit.broadcastMessage("enable: script")
-}
+import eternalScript.api.script.EternalScriptEntry
+import eternalScript.core.script.Script
 
-disable {
-    Bukkit.broadcastMessage("disable: script")
-}
-```
-# Event
+@EternalScriptEntry
+internal fun Script.configureLifecycle() {
+    onEnable {
+        // Register startup behavior here.
+    }
 
-```kotlin
-/**
- *
- * event
- *
- */
-
-register<PlayerJoinEvent> { event ->
-    val name = event.player.name
-    Bukkit.broadcastMessage("join: $name")
-}
-
-register<PlayerQuitEvent> { event ->
-    val name = event.player.name
-    Bukkit.broadcastMessage("quit: $name")
+    onDisable {
+        // Release script-owned behavior here.
+    }
 }
 ```
 
-# Command
+The entry must be a top-level, non-suspending extension function on `Script`
+with no value parameters and a `Unit` return type. A source file containing
+only declarations does not need an entry function.
+
+`enable` and `disable` remain compatibility aliases, but new scripts should
+use `onEnable` and `onDisable`.
+
+## Events
+
+Register Paper events with `event<T>`:
 
 ```kotlin
-/**
- *
- * command
- *
- */
+import net.kyori.adventure.text.Component
+import org.bukkit.Bukkit
+import org.bukkit.event.player.PlayerJoinEvent
 
-register("test-command") {
+@EternalScriptEntry
+internal fun Script.configureEvents() {
+    event<PlayerJoinEvent> { event ->
+        Bukkit.getServer().broadcast(
+            Component.text("${event.player.name} joined the server")
+        )
+    }
+}
+```
+
+The old generic `register<T>` name is kept only for compatibility.
+
+## Commands
+
+Register a script command with `command(name)`:
+
+```kotlin
+command("test-command") {
     aliases("t1", "t2")
-    permission(null)
-    tabCompleter { _, _, _ ->
-        emptyList()
-    }
+    permission("eternals.command.test")
     executor { sender, _, _ ->
-        val name = sender.name
-        Bukkit.broadcastMessage("sender: $name")
+        sender.sendMessage("Command executed by ${sender.name}")
     }
 }
 ```
 
-# Function
+The old `register(name)` command form is a compatibility alias.
+
+## Tasks and coroutines
+
+Script-owned work should be tracked so it is cancelled when the generation is
+unloaded or replaced:
 
 ```kotlin
-/**
- *
- * function /es call <script> <function>
- *
- */
-
-fun f1() {
-    Bukkit.broadcastMessage("call: f1")
-}
-
-fun f2() {
-    Bukkit.broadcastMessage("call: f2")
+onEnable {
+    track(
+        instance().server.scheduler.runTaskTimer(
+            instance(),
+            task {
+                // Runs while this generation is active.
+            },
+            1L,
+            20L
+        )
+    )
 }
 ```
 
-# Import Script
+Use `launch { ... }` and `async { ... }` for script-owned coroutines. They are
+tracked automatically and restore the generation class loader when resumed.
 
-```kotlin
-// -util.kt
+## Source rules
 
-fun test() {
-    Bukkit.broadcastMessage("a")
-}
+- Use ordinary Kotlin packages, imports, classes, objects, functions, and
+  properties.
+- Runtime sources use the lowercase `.kt` extension.
+- A file or parent directory whose name starts with `-` is ignored.
+- All discovered source files are compiled as one project generation.
+- `/es reload script <path>` selects a source path, but the project is still
+  compiled and activated as a generation.
+- Use normal Kotlin imports; `@file:Import` is not required.
 
-// other.kt
-
-@file:Import("/-util.kt")
-
-enable {
-    test()
-}
-```
-
-# Extension
-
-*.kt | *.kts
-
-# Ignore Script
-
--\*/*.kt | -\*.kt
-
-# Sync Load Script
-
-!\*/*.kt | !\*.kt
-
-# Link
-
-[Script](https://github.com/VectorTransformation/EternalScript/blob/master/src/main/kotlin/eternalScript/core/script/Script.kt)
-
-[Paper](https://jd.papermc.io/paper/1.21.11/)
-
-[Kotlin](https://kotlinlang.org/docs/kotlin-tour-hello-world.html)
+Reload replaces the active generation transactionally. Managed listeners,
+commands, tasks, and coroutines are cleaned up with the old generation. Effects
+outside EternalScript, such as arbitrary filesystem, network, world, or other
+plugin changes, are not automatically rolled back.
