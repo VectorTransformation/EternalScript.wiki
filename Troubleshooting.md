@@ -2,134 +2,64 @@
 
 [English](Troubleshooting) | [한국어](Troubleshooting-ko)
 
-Start with `/es status`. It reports project state, workspace state, the last
-user operation, and one recommended next action.
+## Common results
 
-## Quick reference
-
-| Symptom | Likely cause | Action |
+| Symptom or status | Meaning | Action |
 | --- | --- | --- |
-| `NO_SOURCES` | No included lowercase `.kt` file | Copy an example or create `scripts/*.kt`; make sure no path segment starts with `-` |
-| Import unresolved only in IntelliJ | Stale generated classpath or Gradle model | Run `/es workspace update`, then refresh the Gradle project |
-| Import unresolved in `/es check` | API absent from the server runtime snapshot | Enable the providing plugin or configure its runtime JAR through `libs` |
-| `/es check` fails | Kotlin compilation error | Fix the reported file, line, and column; check again |
-| `/es check` passes but reload fails | Constructor, initialization, or `onEnable` failure | Read lifecycle diagnostics and make setup reversible |
-| Workspace reports action required | Managed file conflict or pending update | Run `/es workspace update` and inspect `.eternalscript/conflicts/` |
-| Project is busy | Another project operation is still running | Wait for its terminal result and next action |
-| Old behavior remains after failed reload | Previous generation was preserved | This is expected; fix the candidate and reload again |
-| Script command remains unknown | Project is unloaded or command activation failed | Run `/es status`, `/es list`, and inspect reload diagnostics |
+| `NO_CHANGE` | Disk and active source chains match | No action is required; use `/es compile` only when a forced rebuild is intended |
+| `BUSY` | Another mutation is compiling or applying | Wait for its terminal message |
+| `NOT_FOUND` | The requested logical source does not exist | Check `/es list` and the disk path |
+| `INVALID_PATH` | Path is absolute, traverses, uses backslashes, or has the wrong extension | Use a normalized path such as `combat/a.eternal.kts` |
+| `FAILED` in compile phase | Kotlin diagnostics rejected the candidate | Fix the reported source, line, and column; the old generation remains active |
+| `FAILED` in evaluate/activate phase | Top-level code, registration, or `onLoad` failed | Fix the diagnostic; confirm rollback status in the log |
+| `CANCELLED` | `clear`, config reload, or shutdown invalidated a late result | Submit again only if the engine is still ready |
+| `DISABLED` | The plugin is shutting down or already disabled | Enable/restart EternalScript before calling the API |
 
-## `NO_SOURCES`
+## A script is not discovered
 
-Runtime discovery requires a lowercase `.kt` extension. A source is excluded
-when its filename or any parent directory name begins with `-`.
+- The extension must be exactly lowercase `.eternal.kts`.
+- No path segment may start with `-` unless the source is intentionally disabled.
+- Check the configured `scripts` roots in `config.yml`.
+- Use `/es load "logical/path.eternal.kts"`, without the physical root prefix.
 
-The bundled `scripts/-examples/` directory is intentionally excluded. Copy an
-example to `scripts/hello.kt` rather than editing it in place.
+## An import or class is unresolved
 
-An empty source set never unloads the active project. Use `/es unload` when
-that is the intended result.
+Explicit imports are shared only forward, so the import file must sort before
+its consumer. Run `/es config` after adding, removing, enabling, or disabling a
+plugin or changing `libs`; this rebuilds the compilation environment on the
+next operation.
 
-## IntelliJ and server disagree
+If two default imports have the same simple name, add the intended explicit
+import in an earlier script and use a stable path order.
 
-The generated workspace and runtime use the same managed classpath snapshot,
-but IntelliJ may still hold an older Gradle model.
+## The old generation still works after a failure
 
-1. Run `/es workspace`.
-2. Run `/es workspace update` if advised.
-3. Refresh the Gradle project in IntelliJ.
-4. Run both `gradlew.bat check` and `/es check`.
+This is expected for a compile failure. No old lifecycle hook runs until the
+candidate suffix has compiled. A later failure triggers candidate cleanup and
+in-memory rollback. The performance log records `compiled`, `reusedPrefix`,
+`cache`, `compileMs`, `evalMs`, `activateMs`, and `rollback` for diagnosis.
 
-If `compileKotlin` succeeds but `checkScripts` or `/es check` fails, an
-IDE-only `compileOnly` dependency is probably missing at runtime.
+## Command registration fails
 
-## Compile failure versus activation failure
+A command name or alias conflicts with another script or server command.
+Rename it or unload the owner. EternalScript removes every partial candidate
+registration before attempting rollback, so repeated reloads should not create
+duplicates.
 
-`/es check` performs compilation only. It does not construct entries, execute
-top-level code on first use, or run `onEnable`.
+## Startup cache is ignored
 
-`/es reload` additionally evaluates the candidate, constructs every entry, and
-activates lifecycle registrations. A candidate can therefore pass `check` and
-still fail during initialization or activation.
+Missing or invalid cache data is not fatal. Source changes, classpath changes,
+plugin or Kotlin version changes, compiler-option changes, and corruption all
+cause a cold compile. Only `scripts-v2` is read. Delete the cache directory only
+for troubleshooting; normal invalidation is automatic.
 
-Keep constructors and top-level initializers free of external side effects.
-Move Paper changes and resource acquisition into `onEnable`, with matching
-cleanup in `onDisable`.
+## External plugin cannot resolve `EternalScriptApi`
 
-## Why the old project is still active
+Confirm all three boundaries:
 
-Compilation happens before publication. A failed compile cannot replace the
-current generation. During replacement, EternalScript also attempts to restore
-the previous generation when candidate activation fails.
+1. The consuming project has the EternalScript JAR as `compileOnly`.
+2. Its `paper-plugin.yml` declares the required server dependency with
+   `join-classpath: true`.
+3. EternalScript is enabled before `EternalScriptApi.get()` runs.
 
-Check `/es status` and `/es list` to identify the active generation. Do not
-assume a reload request succeeded until its terminal result is shown.
-
-## Workspace conflicts
-
-EternalScript preserves user-modified managed files. When a new template
-cannot replace one safely, the candidate is written under:
-
-```text
-plugins/EternalScript/.eternalscript/conflicts/<schema>/
-```
-
-Compare the candidate with your file and merge deliberately. Do not delete the
-manifest merely to hide a conflict.
-
-## Callback or task drain timeout
-
-Reload and unload wait a bounded time for managed callbacks and tracked work.
-A callback that blocks indefinitely or a non-cooperative coroutine can prevent
-safe replacement.
-
-- Remove blocking I/O from server callbacks.
-- Use cancellable suspension points in long-running coroutines.
-- Keep task handles tracked.
-- Wrap scheduler callbacks with `task { ... }`.
-- Confirm `onDisable` returns promptly.
-
-EternalScript rejects or defers replacement rather than closing a generation
-that may still be executing.
-
-## Other-plugin failures
-
-An API is available only while its provider plugin is enabled. After installing
-or changing a plugin, update the workspace and refresh Gradle. Use only public
-API classes.
-
-A class identity conflict names the conflicting class and plugins. Remove the
-duplicate/shaded API choice or use the provider's official shared API; do not
-work around it with reflection or an arbitrary cast.
-
-## Incident IDs and debug logs
-
-Unexpected internal failures return a short incident ID to the command sender
-and write the full exception to the server log. Search the log for that ID.
-
-Set:
-
-```yaml
-debug: true
-```
-
-then run `/es config reload` when full compiler and lifecycle stack traces are
-needed. Return `debug` to `false` after collecting evidence on a production
-server.
-
-## Folia ownership errors
-
-Use the scheduler that owns the target region or entity. EternalScript's
-global lifecycle execution does not permit arbitrary region access. Treat a
-thread-ownership exception as a scheduling bug in the script, not a compile
-failure.
-
-## Language problems
-
-Verify that `config.yml` selects an installed catalog and run
-`/es config reload`. Bundled values are `en_US`, `ko_KR`, `ja_JP`, and
-`zh_CN`. Custom catalogs should use a separate filename.
-
-When reporting a problem, include the exact terminal result, incident ID,
-relevant scoped log lines, Paper/Folia version, Java version, and whether the
-failure occurred in `check`, initialization, activation, or shutdown.
+See [External Plugin Integration](Plugin-Integration) for complete examples.

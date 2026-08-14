@@ -2,144 +2,81 @@
 
 [English](Getting-Started) | [한국어](Getting-Started-ko)
 
-This guide takes a new server from installation to a checked and active Kotlin
-project.
+## Install
 
-## Requirements
+1. Run Paper 26.2 with Java 25.
+2. Put `EternalScript-2.0.0.jar` in the server's `plugins` directory.
+3. Start the server once.
 
-- Java 25
-- Paper 26.2 or a compatible Folia 26.2 build
-- EternalScript 2.0.0
-- IntelliJ IDEA is recommended, but any editor can edit the generated project
-
-## 1. Install and start once
-
-Place the EternalScript JAR in the server's `plugins` directory and start the
-server. On the first successful start, EternalScript creates:
+EternalScript creates this runtime layout:
 
 ```text
 plugins/EternalScript/
 ├─ scripts/
-│  └─ -examples/
+│  ├─ -example/             # ignored reference examples
+│  └─ hello.eternal.kts     # active starter script
 ├─ libs/
 ├─ lang/
 ├─ cache/
-├─ config.yml
-├─ build.gradle.kts
-├─ settings.gradle.kts
-├─ gradlew
-├─ gradlew.bat
-├─ WORKSPACE.md
-├─ workspace.local.gradle.kts
-└─ .eternalscript/
+│  └─ scripts-v2/
+└─ config.yml
 ```
 
-The bundled examples stay under `scripts/-examples/`. A path segment beginning
-with `-` is ignored, so examples never activate without an explicit copy or
-rename.
+There is no generated Gradle workspace. The scripts themselves are Kotlin
+scripts and do not become a separate plugin project.
 
-## 2. Open the generated project
+## Create an ordered chain
 
-Open `plugins/EternalScript/` in IntelliJ IDEA as a Gradle project. Use the
-generated Gradle Wrapper and the configured Java 25 toolchain.
-
-If IntelliJ asks which Gradle JVM to use, select Java 25. Do not open only the
-`scripts` directory; the project root contains the generated dependencies and
-source-set rules required for correct completion.
-
-## 3. Enable the first source
-
-Copy:
-
-```text
-scripts/-examples/hello.kt
-```
-
-to:
-
-```text
-scripts/hello.kt
-```
-
-Alternatively, create the file yourself:
+Create `scripts/00-state.eternal.kts`:
 
 ```kotlin
-package my.server
+import java.time.Instant
 
-import eternalScript.api.script.EternalScript
-import net.kyori.adventure.text.Component
-import org.bukkit.Bukkit
+var joinCount = 0
+data class JoinSummary(val name: String, val count: Int, val time: Instant)
 
-class Hello : EternalScript() {
-    override fun onEnable() {
-        Bukkit.getServer().broadcast(Component.text("Hello, world!"))
-    }
+fun nextJoin(name: String) = JoinSummary(name, ++joinCount, Instant.now())
+```
+
+Create `scripts/10-events.eternal.kts`:
+
+```kotlin
+// The earlier explicit import and declarations are already visible here.
+val loadedAt: Instant = Instant.now()
+
+on<PlayerJoinEvent> { event ->
+    val summary = nextJoin(event.player.name)
+    Bukkit.broadcastMessage("${summary.name} joined (#${summary.count})")
 }
 ```
 
-An active project must contain at least one concrete `EternalScript` subclass
-with an accessible no-argument constructor. Shared declaration-only files are
-allowed once the project has an entry class.
+The lexical logical-path order is significant. `10-events.eternal.kts` can use
+`00-state.eternal.kts`; the reverse direction is not available.
 
-## 4. Check before activation
-
-From `plugins/EternalScript/`, run:
-
-```powershell
-.\gradlew.bat check
-```
-
-On Linux or macOS:
-
-```bash
-./gradlew check
-```
-
-The generated `check` task runs both the normal Kotlin compile and
-EternalScript's runtime-equivalent `checkScripts` validation. It does not
-initialize or activate the project.
-
-You can also check through the running server:
+## Apply and inspect
 
 ```text
-/es check
-```
-
-## 5. Activate and inspect
-
-Run:
-
-```text
-/es reload
-/es status
+/es compile
 /es list
 ```
 
-`reload` compiles the complete source snapshot and activates it as one new
-generation. `status` reports the active state and one recommended next action.
-`list` shows the fully qualified names of active `EternalScript` entries.
+The command returns an acceptance message when compilation continues in the
+background and a final result when the main thread applies it. Existing events
+and commands remain active during compilation.
 
-## Normal edit loop
+For an individual path:
 
 ```text
-Edit scripts/*.kt
-→ Run gradlew.bat check or /es check
-→ Fix diagnostics
-→ Run /es reload
-→ Confirm with /es status
+/es load "10-events.eternal.kts"
+/es unload "10-events.eternal.kts"
 ```
 
-There is no source copy or deployment command. The generated workspace points
-directly at the runtime `scripts` directory.
+Do not include a leading slash, an absolute path, `..`, a backslash, or the
+physical `scripts/` prefix in the logical path.
 
-## Safe failure behavior
+## Next steps
 
-- An empty source set reports `NO_SOURCES`; it does not unload an active
-  project.
-- A compile failure leaves the current generation active.
-- An initialization or activation failure rolls back the candidate and
-  restores the previous generation when possible.
-- Use `/es unload` when you intentionally want no active project.
-
-Continue with [Script API](Script), [Commands](Command), and
-[Workspace](Workspace).
+- Use [Script API](Script) for lifecycle, event, and command definitions.
+- Use [Configuration](Configuration) for extra script and library roots.
+- Another compiled plugin can use [Plugin Integration](Plugin-Integration).
+- Existing version 1 users should read [Version 2 Migration](Migration).

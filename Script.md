@@ -2,205 +2,102 @@
 
 [English](Script) | [한국어](Script-ko)
 
-## One Kotlin project
+An `.eternal.kts` file is evaluated with EternalScript's `Script` base
+configuration automatically. Write top-level Kotlin declarations and DSL calls;
+do not add a file annotation or define a wrapper class.
 
-Every included lowercase `.kt` file under `plugins/EternalScript/scripts/` is
-compiled as one ordinary Kotlin/JVM module. Normal Kotlin package, import,
-visibility, overload, class, object, function, and property rules apply.
+## Ordered shared REPL
 
-Files in the same package can use each other's declarations directly. Files in
-different packages use normal imports; no script-specific import annotation is
-required.
+All active sources are sorted by logical path. Every successful snippet extends
+the same compiler and evaluator history.
 
 ```kotlin
-// state.kt
-package my.server
+// 00-model.eternal.kts
+import java.time.Instant
 
-var joinCount = 0
-
-fun nextJoinCount(): Int = ++joinCount
+var sequence = 0
+data class Notice(val text: String, val number: Int, val time: Instant)
+fun notice(text: String) = Notice(text, ++sequence, Instant.now())
 ```
 
 ```kotlin
-// players.kt
-package my.server
+// 10-use.eternal.kts
+val initializedAt: Instant = Instant.now()
 
-import eternalScript.api.script.EternalScript
-import org.bukkit.event.player.PlayerJoinEvent
-
-class PlayerEvents : EternalScript() {
-    override fun onEnable() {
-        event<PlayerJoinEvent> { event ->
-            event.player.sendMessage("Join #${nextJoinCount()}")
-        }
-    }
+onLoad {
+    val value = notice("ready")
+    Bukkit.broadcastMessage("${value.number}: ${value.text}")
 }
 ```
 
-## Entry classes
-
-Each concrete `EternalScript` subclass with an accessible no-argument
-constructor becomes one managed entry. No annotation is required. A project may
-contain multiple entries, including multiple classes in one file.
-
-```kotlin
-package my.server
-
-import eternalScript.api.script.EternalScript
-
-class PlayerFeatures : EternalScript()
-
-class WorldFeatures : EternalScript()
-```
-
-Entries are created and enabled in fully qualified class-name order. They are
-disabled in reverse order. `/es list` shows the active entry names.
-
-Abstract classes and declaration-only files are useful for shared code but are
-not entries. At least one concrete entry is required for activation.
+The second file uses the first file's explicit `Instant` import, variable,
+class, and function. Paper, installed plugin, configured library, and public
+EternalScript DSL classes are collected into a sorted shared default-import
+set for the compilation environment.
 
 ## Lifecycle
 
-Override `onEnable` and `onDisable`:
-
 ```kotlin
-package my.server
+onLoad {
+    Bukkit.broadcastMessage("loaded")
+}
 
-import eternalScript.api.script.EternalScript
-import net.kyori.adventure.text.Component
-import org.bukkit.Bukkit
-
-class Lifecycle : EternalScript() {
-    override fun onEnable() {
-        Bukkit.getServer().broadcast(Component.text("Feature enabled"))
-    }
-
-    override fun onDisable() {
-        Bukkit.getServer().broadcast(Component.text("Feature disabled"))
-    }
+onUnload {
+    Bukkit.broadcastMessage("unloaded")
 }
 ```
 
-Create EternalScript-managed listeners, commands, tasks, and coroutines during
-initialization or `onEnable`. Late registration from an already active callback
-is rejected so reload ownership remains deterministic.
+For a successful replacement, old suffix `onUnload` callbacks run in reverse
+path order before their listeners and commands are removed. Candidate commands
+and listeners activate before candidate `onLoad` callbacks run in path order.
 
-Use `onDisable` for external resources that EternalScript cannot own, such as a
-database subscription or a registration made through another plugin. Managed
-listeners, commands, and tracked work are cleaned up automatically.
+Use `onUnload` to release resources that EternalScript does not own, such as a
+database subscription or a registration made through another plugin.
 
 ## Events
 
-Use `event<T>` inside `onEnable`:
-
 ```kotlin
-import org.bukkit.event.EventPriority
-import org.bukkit.event.player.PlayerJoinEvent
+on<PlayerJoinEvent> { event ->
+    event.player.sendMessage("Welcome")
+}
 
-override fun onEnable() {
-    event<PlayerJoinEvent>(EventPriority.NORMAL) { event ->
-        event.player.sendMessage("Welcome, ${event.player.name}")
-    }
+on<PlayerQuitEvent>(EventPriority.MONITOR) { event ->
+    Bukkit.getLogger().info("${event.player.name} left")
 }
 ```
 
-The callback only enters while its generation is active. Registrations are
-removed when the generation is unloaded, replaced, or rolled back.
+The priority defaults to `EventPriority.NORMAL`. EternalScript unregisters the
+listener when the script is unloaded, replaced, or rolled back.
 
 ## Commands
 
-Use `command(name)` inside `onEnable`:
-
 ```kotlin
-override fun onEnable() {
-    command("hello") {
-        aliases("hi")
-        permission("my.server.hello")
-        tabCompleter { _, _, _ -> emptyList() }
-        executor { sender, _, args ->
-            val target = args.firstOrNull() ?: sender.name
-            sender.sendMessage("Hello, $target")
-        }
+command("hello") {
+    aliases("hi")
+    permission("my.server.hello")
+    tabCompleter { _, _, args ->
+        val current = args.lastOrNull().orEmpty()
+        listOf("world", "server").filter { it.startsWith(current, true) }
+    }
+    executor { sender, label, args ->
+        val target = args.firstOrNull() ?: sender.name
+        sender.sendMessage("$label: Hello, $target")
     }
 }
 ```
 
-Use `permission(null)` for no permission requirement. Command names and aliases
-must not conflict within the candidate generation. Script commands disappear
-when the generation is unloaded.
+Use `permission(null)` for no permission requirement. A candidate fails
+activation if its command name or alias conflicts with another candidate or an
+existing server command. Partial registrations are removed before rollback.
 
-## Coroutines
+## Replacement and rollback
 
-Use the entry-owned `launch` and `async` functions:
+- A compile failure invokes no lifecycle code and preserves the active generation.
+- A changed middle file recompiles that file and the dependent suffix when compiler history is aligned.
+- Evaluation, command registration, listener registration, or `onLoad` failure disposes the candidate in reverse order.
+- EternalScript then reevaluates the previous in-memory artifacts. Disk cache is not used for live rollback.
+- If rollback also fails, only the successfully retained prefix remains active and the failure is reported.
 
-```kotlin
-override fun onEnable() {
-    launch {
-        // Generation-owned coroutine work.
-    }
-}
-```
-
-They are tracked before starting, cancelled during cleanup, and restore the
-generation context class loader whenever they resume. Do not launch long-lived
-work in an unrelated global scope if it captures script classes.
-
-## Scheduler tasks
-
-`plugin` is the EternalScript plugin instance needed by Paper/Folia scheduler
-APIs. Wrap callbacks with `task { ... }` and track the returned handle:
-
-```kotlin
-override fun onEnable() {
-    track(
-        plugin.server.scheduler.runTaskTimer(
-            plugin,
-            task {
-                // Runs only while this generation remains active.
-            },
-            1L,
-            20L
-        )
-    )
-}
-```
-
-`track(...)` accepts coroutine `Job`, Bukkit `BukkitTask`, and Paper/Folia
-`ScheduledTask` handles. Tracking owns cancellation; `task { ... }` additionally
-guards callback entry and supplies the correct class-loader context.
-
-On Folia, choose the scheduler that owns the target region or entity. Lifecycle
-hooks use the global scheduler; this does not make arbitrary world access safe
-from the global thread.
-
-## Reload and rollback
-
-`/es reload` builds a complete candidate before publication. Replacement then
-freezes the current generation, drains callbacks, cancels tracked work, disables
-the old entries, enables the candidate, and publishes it. If candidate
-activation fails, successfully enabled candidate entries are disabled in
-reverse order and the previous generation is restored when safe.
-
-EternalScript can roll back only resources inside its managed boundary. World
-changes, filesystem writes, network calls, database operations, and arbitrary
-other-plugin effects need application-level compensation.
-
-## State across reloads
-
-A successful reload creates new JVM classes and new entry instances. Ordinary
-top-level mutable properties are initialized again. Store data that must
-survive reload in a database, file, or other explicit persistent store.
-
-Avoid external side effects in top-level initializers. JVM file-facade
-initialization order depends on first use and is not a lifecycle guarantee.
-
-## Source discovery
-
-- The extension must be lowercase `.kt`.
-- A file is ignored when its name or any parent path segment starts with `-`.
-- Ignored files are not available as shared project code.
-- An empty included source set reports `NO_SOURCES`.
-- Every check, reload, and unload operates on the complete project, never one
-  selected file.
-
-For APIs from installed plugins, see [Plugin Integration](Plugin-Integration).
+There is no reflective function call, `export` DSL, public manager, task DSL,
+sync DSL, or util DSL. Ordinary Kotlin functions are shared only forward
+through the REPL chain.
